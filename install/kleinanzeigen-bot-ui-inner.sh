@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Kleinanzeigen-Bot-UI – inneres Installationsskript, läuft im LXC.
-#  Versions-Marker: KA-BOT-UI-INNER-VERSION 1
+#  Versions-Marker: KA-BOT-UI-INNER-VERSION 2
 #
 #  Was es tut: Es lädt den offiziellen Installer der Web-UI
 #  (bkd3sign/kleinanzeigen-bot-ui, Option C "Linux / LXC without Docker")
@@ -69,12 +69,35 @@ check_os() {
   msg_ok "Betriebssystem: ${PRETTY_NAME:-$ID}"
 }
 
+# ── Werkzeuge sicherstellen ─────────────────────────────────────────────────
+# Das frische Debian-13-LXC-Template enthält kein curl (nur wget).
+# Wir brauchen curl aber für den Download hier und für die Verifikation
+# am Ende – also bei Bedarf per apt nachinstallieren.
+ensure_network_tools() {
+  if command -v curl >/dev/null 2>&1; then
+    return 0
+  fi
+  msg_info "curl fehlt im Container – installiere es per apt nach"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null \
+    || { msg_error "curl konnte nicht installiert werden (apt); wget-Fallback wird versucht"; return 1; }
+}
+
 # ── Upstream-Installer laden ────────────────────────────────────────────────
 fetch_upstream_installer() {
   local dest="/tmp/kleinanzeigen-bot-ui-install.sh"
   msg_info "Lade offiziellen UI-Installer von bkd3sign/kleinanzeigen-bot-ui"
-  curl -fsSL --retry 3 --retry-delay 3 -o "$dest" "$UPSTREAM_INSTALLER_URL" \
-    || { msg_error "Upstream-Installer konnte nicht geladen werden: $UPSTREAM_INSTALLER_URL"; exit 1; }
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 3 --retry-delay 3 -o "$dest" "$UPSTREAM_INSTALLER_URL" \
+      || { msg_error "Upstream-Installer konnte nicht geladen werden: $UPSTREAM_INSTALLER_URL"; exit 1; }
+  elif command -v wget >/dev/null 2>&1; then
+    wget -qO "$dest" "$UPSTREAM_INSTALLER_URL" \
+      || { msg_error "Upstream-Installer konnte nicht geladen werden (wget): $UPSTREAM_INSTALLER_URL"; exit 1; }
+  else
+    msg_error "Weder curl noch wget vorhanden – kann den Upstream-Installer nicht laden."
+    exit 1
+  fi
   # Plausibilität: Muss unser Service-Name drin stehen, sonst ist es
   # eine Fehlerseite / falsche Datei und kein Installer.
   grep -q "kleinanzeigen-bot-ui.service" "$dest" \
@@ -149,6 +172,7 @@ main() {
   done
 
   check_os
+  ensure_network_tools || true
 
   if [ "$MODE" = "update" ] && [ -f "$INSTALL_DIR/install.sh" ]; then
     # Update über die bereits installierte Kopie – die kennt den
@@ -156,6 +180,13 @@ main() {
     # ggf. den VNC-Stack nach.
     run_upstream "$INSTALL_DIR/install.sh"
   else
+    # Kein installierter Upstream vorhanden (z. B. abgebrochene
+    # Erstinstallation): als Erstinstallation fahren, nicht als Update –
+    # sonst hängt der Upstream-Installer an fehlendem Altzustand.
+    if [ "$MODE" = "update" ]; then
+      msg_warn "Keine bestehende Installation in $INSTALL_DIR gefunden – fahre als Erstinstallation fort"
+      MODE="install"
+    fi
     local installer
     installer="$(fetch_upstream_installer)"
     run_upstream "$installer"

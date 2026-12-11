@@ -357,11 +357,15 @@ do_install() {
     # jsDelivr zuerst: raw.githubusercontent.com hängt bei neuen Commits
     # minutenlang am CDN-Cache und liefert dann ein veraltetes inner.sh.
     # Cache-Buster (?cb=…) gegen den jsDelivr-Cache.
+    # Versionsgenau prüfen: jsDelivr kann minutenlang eine alte inner.sh
+    # cachen (der Query-Cache-Buster wird ignoriert) – eine alte Version
+    # würde sonst still als "ok" durchrutschen. Bei jedem Bump der
+    # Inner-Version auch diese Mindestversion mitziehen.
     local cb; cb="cb=$(date +%s)"
     for base in "https://cdn.jsdelivr.net/gh/HatchetMan111/KleinAnzeigenSellServer@main" \
                 "https://raw.githubusercontent.com/HatchetMan111/KleinAnzeigenSellServer/main"; do
       if wget -qLO "$stage/inner.sh.tmp" "$base/install/kleinanzeigen-bot-ui-inner.sh?${cb}" 2>/dev/null \
-         && grep -q "KA-BOT-UI-INNER-VERSION" "$stage/inner.sh.tmp" 2>/dev/null; then
+         && grep -q "KA-BOT-UI-INNER-VERSION 2" "$stage/inner.sh.tmp" 2>/dev/null; then
         mv "$stage/inner.sh.tmp" "$stage/inner.sh"; ok=1; break
       fi
     done

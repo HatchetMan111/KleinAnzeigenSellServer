@@ -365,7 +365,7 @@ do_install() {
     for base in "https://cdn.jsdelivr.net/gh/HatchetMan111/KleinAnzeigenSellServer@main" \
                 "https://raw.githubusercontent.com/HatchetMan111/KleinAnzeigenSellServer/main"; do
       if wget -qLO "$stage/inner.sh.tmp" "$base/install/kleinanzeigen-bot-ui-inner.sh?${cb}" 2>/dev/null \
-         && grep -q "KA-BOT-UI-INNER-VERSION 2" "$stage/inner.sh.tmp" 2>/dev/null; then
+         && grep -q "KA-BOT-UI-INNER-VERSION 3" "$stage/inner.sh.tmp" 2>/dev/null; then
         mv "$stage/inner.sh.tmp" "$stage/inner.sh"; ok=1; break
       fi
     done

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Kleinanzeigen-Bot-UI – inneres Installationsskript, läuft im LXC.
-#  Versions-Marker: KA-BOT-UI-INNER-VERSION 2
+#  Versions-Marker: KA-BOT-UI-INNER-VERSION 3
 #
 #  Was es tut: Es lädt den offiziellen Installer der Web-UI
 #  (bkd3sign/kleinanzeigen-bot-ui, Option C "Linux / LXC without Docker")
@@ -87,7 +87,10 @@ ensure_network_tools() {
 # ── Upstream-Installer laden ────────────────────────────────────────────────
 fetch_upstream_installer() {
   local dest="/tmp/kleinanzeigen-bot-ui-install.sh"
-  msg_info "Lade offiziellen UI-Installer von bkd3sign/kleinanzeigen-bot-ui"
+  # Wichtig: Statusmeldungen in dieser Funktion auf stderr – der Aufrufer
+  # fängt den Rückgabepfad per $(...) von stdout ab. Eine Meldung auf
+  # stdout würde den Pfad verfälschen (CT-119-Laufberichtigt).
+  msg_info "Lade offiziellen UI-Installer von bkd3sign/kleinanzeigen-bot-ui" >&2
   if command -v curl >/dev/null 2>&1; then
     curl -fsSL --retry 3 --retry-delay 3 -o "$dest" "$UPSTREAM_INSTALLER_URL" \
       || { msg_error "Upstream-Installer konnte nicht geladen werden: $UPSTREAM_INSTALLER_URL"; exit 1; }
@@ -108,6 +111,7 @@ fetch_upstream_installer() {
 # ── Installation / Update ausführen ─────────────────────────────────────────
 run_upstream() {
   local installer="$1" mode_flag=""
+  [ -f "$installer" ] || { msg_error "Installer-Datei fehlt: '$installer'"; exit 1; }
   [ "$MODE" = "update" ] && mode_flag="--update"
   msg_info "Führe Upstream-Installer aus (${mode_flag:-Erstinstallation}, Port $APP_PORT) – das kann 5–15 Minuten dauern"
   env INSTALL_DIR="$INSTALL_DIR" \

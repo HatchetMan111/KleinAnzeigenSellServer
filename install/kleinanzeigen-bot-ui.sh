@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  📣 Kleinanzeigen-Bot-UI – One-Click-Installer (Proxmox VE)
-#  https://github.com/HatchetMan111/KleinanzeigenBotUI-Proxmox
+#  https://github.com/HatchetMan111/KleinAnzeigenSellServer
 #
 #  Web-Oberfläche für den kleinanzeigen-bot (Second-Hand-Friends):
 #  Anzeigen lokal speichern, bearbeiten und per Knopfdruck oder
@@ -18,7 +18,7 @@
 #  geladen und nicht-interaktiv ausgeführt. Web-UI auf Port 3737.
 #
 #  Installation (auf dem Proxmox-Host als root):
-#    bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/KleinanzeigenBotUI-Proxmox/main/install/kleinanzeigen-bot-ui.sh)"
+#    bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/KleinAnzeigenSellServer/main/install/kleinanzeigen-bot-ui.sh)"
 #
 #  Mit Optionen (direkt hinter dem schließenden Anführungszeichen):
 #    ... " --id 250 --memory 2048 --cores 2 --port 3737
@@ -51,8 +51,8 @@ set -Eeuo pipefail
 
 APP_NAME="kleinanzeigen-bot-ui"
 CT_HOSTNAME="kleinanzeigen-bot-ui"
-REPO_URL="https://github.com/HatchetMan111/KleinanzeigenBotUI-Proxmox"
-RAW_BASE="${KA_UI_RAW_BASE:-https://raw.githubusercontent.com/HatchetMan111/KleinanzeigenBotUI-Proxmox/main}"
+REPO_URL="https://github.com/HatchetMan111/KleinAnzeigenSellServer"
+RAW_BASE="${KA_UI_RAW_BASE:-https://raw.githubusercontent.com/HatchetMan111/KleinAnzeigenSellServer/main}"
 RAW_URL="${KA_UI_RAW_URL:-${RAW_BASE}/install/kleinanzeigen-bot-ui.sh}"
 ONE_LINER="bash -c \"\$(wget -qLO - ${RAW_URL})\""
 # Der innere Installer lädt den Upstream-Installer von bkd3sign – die
@@ -358,8 +358,8 @@ do_install() {
     # minutenlang am CDN-Cache und liefert dann ein veraltetes inner.sh.
     # Cache-Buster (?cb=…) gegen den jsDelivr-Cache.
     local cb; cb="cb=$(date +%s)"
-    for base in "https://cdn.jsdelivr.net/gh/HatchetMan111/KleinanzeigenBotUI-Proxmox@main" \
-                "https://raw.githubusercontent.com/HatchetMan111/KleinanzeigenBotUI-Proxmox/main"; do
+    for base in "https://cdn.jsdelivr.net/gh/HatchetMan111/KleinAnzeigenSellServer@main" \
+                "https://raw.githubusercontent.com/HatchetMan111/KleinAnzeigenSellServer/main"; do
       if wget -qLO "$stage/inner.sh.tmp" "$base/install/kleinanzeigen-bot-ui-inner.sh?${cb}" 2>/dev/null \
          && grep -q "KA-BOT-UI-INNER-VERSION" "$stage/inner.sh.tmp" 2>/dev/null; then
         mv "$stage/inner.sh.tmp" "$stage/inner.sh"; ok=1; break

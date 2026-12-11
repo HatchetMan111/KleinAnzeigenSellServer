@@ -1,4 +1,6 @@
-# 📣 Kleinanzeigen-Bot-UI – Proxmox-LXC-Einzeiler
+# 📣 KleinAnzeigenSellServer – Kleinanzeigen-Bot-UI als Proxmox-LXC-Einzeiler
+
+> Repository: [github.com/HatchetMan111/KleinAnzeigenSellServer](https://github.com/HatchetMan111/KleinAnzeigenSellServer)
 
 Web-Oberfläche für den [kleinanzeigen-bot](https://github.com/Second-Hand-Friends/kleinanzeigen-bot):
 Anzeigen lokal speichern, im Browser bearbeiten und per Knopfdruck oder Zeitplan
@@ -17,7 +19,7 @@ Installer des Upstreams installiert und gepflegt:
 Auf dem **Proxmox-Host als root** ausführen:
 
 ```bash
-bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/KleinanzeigenBotUI-Proxmox/main/install/kleinanzeigen-bot-ui.sh)"
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/KleinAnzeigenSellServer/main/install/kleinanzeigen-bot-ui.sh)"
 ```
 
 Mit Optionen (direkt hinter dem schließenden Anführungszeichen):
@@ -99,17 +101,19 @@ Workspace nach Rückfrage).
   Skript berührt. Grundsätzlich gilt: nur GETs auf GitHub/jsDelivr und
   Debian-Repos, kein Upload, keine Telemetrie durch unsere Skripte.
 
-## Lokal testen ohne GitHub-Push
+## Offline-/Testbetrieb mit `--src`
 
-Der Einzeiler lädt das innere Skript aus diesem Repo. Solange das Repo noch
-nicht auf GitHub gepusht ist, geht es mit der lokalen Quelle:
+Der Einzeiler lädt das innere Skript normalerweise aus diesem Repo
+(GitHub, Fallback jsDelivr). Für Tests ohne Netz oder mit lokal
+angepasstem Skript geht es auch mit der lokalen Quelle:
 
 ```bash
-bash install/kleinanzeigen-bot-ui.sh --src /home/phil/KleinanzeigenBotUI-Proxmox
+bash install/kleinanzeigen-bot-ui.sh --src /home/phil/KleinAnzeigenSellServer
 ```
 
 (ausgeführt auf dem Proxmox-Host; `--src` zeigt auf das Projektverzeichnis
-mit `install/kleinanzeigen-bot-ui-inner.sh`.)
+mit `install/kleinanzeigen-bot-ui-inner.sh`. Der Upstream-Installer und
+die Debian-Pakete werden im Container trotzdem aus dem Netz geladen.)
 
 ## Dateien
 

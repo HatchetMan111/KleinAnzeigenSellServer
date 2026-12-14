@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Kleinanzeigen-Bot-UI – inneres Installationsskript, läuft im LXC.
-#  Versions-Marker: KA-BOT-UI-INNER-VERSION 3
+#  Versions-Marker: KA-BOT-UI-INNER-VERSION 4
 #
 #  Was es tut: Es lädt den offiziellen Installer der Web-UI
 #  (bkd3sign/kleinanzeigen-bot-ui, Option C "Linux / LXC without Docker")
@@ -24,17 +24,46 @@ APP_PORT="${APP_PORT:-3737}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/kleinanzeigen-bot-ui}"
 WORKSPACE_DIR="${WORKSPACE_DIR:-/opt/workspace}"
 SERVICE_USER="${SERVICE_USER:-botuser}"
+# Bot-Binary: Upstream-Release "latest" (rollierend). Der Upstream-Installer
+# verifiziert die Binary per SHA-256-Digest aus der GitHub-Release-API, bevor er sie installiert.
 BOT_RELEASE="${BOT_RELEASE:-latest}"
 MODE="${MODE:-install}"   # install | update
-UPSTREAM_INSTALLER_URL="${UPSTREAM_INSTALLER_URL:-https://raw.githubusercontent.com/bkd3sign/kleinanzeigen-bot-ui/main/install.sh}"
+# Upstream-Installer ist auf einen festen Commit gepinnt (kein "main"-Zweig) und wird
+# per SHA-256 geprüft, bevor er als root ausgeführt wird. Zum Aktualisieren beides
+# gemeinsam mit dem Host-Skript bumpen. KA_UI_SKIP_UPSTREAM_CHECKSUM=1 nur für Tests.
+UPSTREAM_INSTALLER_URL="${UPSTREAM_INSTALLER_URL:-https://raw.githubusercontent.com/bkd3sign/kleinanzeigen-bot-ui/070a59608b0e13fa42469a7feef641fe7424632e/install.sh}"
+UPSTREAM_INSTALLER_SHA256="${UPSTREAM_INSTALLER_SHA256:-efc6d6136ba9fb70d73b49751046694dfd66e04d8c3992ee83450b8fe4a92d39}"
 SERVICE_NAME="kleinanzeigen-bot-ui"
 
-msg_info()  { echo -e " \033[34mℹ\033[0m $*"; }
-msg_ok()    { echo -e " \033[32m✓\033[0m $*"; }
-msg_warn()  { echo -e " \033[33m!\033[0m $*"; }
-msg_error() { echo -e " \033[31m✗\033[0m $*" >&2; }
+if [ -t 1 ]; then
+  C_RESET=$'\033[0m'; C_INFO=$'\033[34m'; C_OK=$'\033[32m'; C_WARN=$'\033[33m'; C_ERR=$'\033[31m'
+else
+  C_RESET=""; C_INFO=""; C_OK=""; C_WARN=""; C_ERR=""
+fi
+
+msg_info()  { echo -e " ${C_INFO}ℹ${C_RESET} $*"; }
+msg_ok()    { echo -e " ${C_OK}✓${C_RESET} $*"; }
+msg_warn()  { echo -e " ${C_WARN}!${C_RESET} $*"; }
+msg_error() { echo -e " ${C_ERR}✗${C_RESET} $*" >&2; }
 
 trap 'msg_error "Fehler (Exit $?) in Zeile $LINENO: $BASH_COMMAND"; exit 1' ERR
+
+# ── Eingaben prüfen ─────────────────────────────────────────────────────────
+# Das Host-Skript validiert bereits; diese Prüfung schützt den Standalone-Betrieb.
+validate_env() {
+  case "$MODE" in
+    install|update) ;;
+    *) msg_error "Ungültiger MODE='$MODE' (erlaubt: install|update)"; exit 1 ;;
+  esac
+  [[ "$APP_PORT" =~ ^[0-9]+$ ]] && [ "$APP_PORT" -ge 1024 ] && [ "$APP_PORT" -le 65535 ] \
+    || { msg_error "Ungültiger APP_PORT='$APP_PORT' (erlaubt: 1024-65535)"; exit 1; }
+  [[ "$INSTALL_DIR" =~ ^/[A-Za-z0-9_./-]+$ ]] \
+    || { msg_error "Ungültiges INSTALL_DIR='$INSTALL_DIR' (absoluter Pfad ohne Leerzeichen nötig)"; exit 1; }
+  [[ "$WORKSPACE_DIR" =~ ^/[A-Za-z0-9_./-]+$ ]] \
+    || { msg_error "Ungültiges WORKSPACE_DIR='$WORKSPACE_DIR' (absoluter Pfad ohne Leerzeichen nötig)"; exit 1; }
+  [[ "$SERVICE_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] \
+    || { msg_error "Ungültiger SERVICE_USER='$SERVICE_USER'"; exit 1; }
+}
 
 # ── Betriebssystem prüfen ───────────────────────────────────────────────────
 # Der Upstream-Installer braucht Debian 13+ oder Ubuntu 24.04+. Im LXC
@@ -66,7 +95,7 @@ check_os() {
       msg_warn "Unbekannte Distribution '${ID:-?}' – der Upstream-Installer unterstützt Debian 13+, Ubuntu 24.04+ und Arch."
       ;;
   esac
-  msg_ok "Betriebssystem: ${PRETTY_NAME:-$ID}"
+  msg_ok "Betriebssystem: ${PRETTY_NAME:-${ID:-unbekannt}}"
 }
 
 # ── Werkzeuge sicherstellen ─────────────────────────────────────────────────
@@ -105,21 +134,33 @@ fetch_upstream_installer() {
   # eine Fehlerseite / falsche Datei und kein Installer.
   grep -q "kleinanzeigen-bot-ui.service" "$dest" \
     || { msg_error "Geladene Datei ist kein kleinanzeigen-bot-ui-Installer (Marker fehlt) – Abbruch."; exit 1; }
+  if [ "${KA_UI_SKIP_UPSTREAM_CHECKSUM:-0}" != "1" ]; then
+    local got_sha=""
+    got_sha="$(sha256sum "$dest" | awk '{print $1}')"
+    if [ "$got_sha" != "$UPSTREAM_INSTALLER_SHA256" ]; then
+      msg_error "Checksummen-Fehler beim Upstream-Installer (erwartet SHA-256 $UPSTREAM_INSTALLER_SHA256, erhalten $got_sha) – Abbruch, es wird nichts ausgeführt."
+      exit 1
+    fi
+    msg_info "Upstream-Installer-Checksumme OK (SHA-256, Commit-gepinnt)" >&2
+  else
+    msg_warn "Checksummen-Prüfung per Env übersprungen (KA_UI_SKIP_UPSTREAM_CHECKSUM=1) – nur für Tests!" >&2
+  fi
   echo "$dest"
 }
 
 # ── Installation / Update ausführen ─────────────────────────────────────────
 run_upstream() {
-  local installer="$1" mode_flag=""
+  local installer="$1"
+  local -a up_args=(--yes)
   [ -f "$installer" ] || { msg_error "Installer-Datei fehlt: '$installer'"; exit 1; }
-  [ "$MODE" = "update" ] && mode_flag="--update"
-  msg_info "Führe Upstream-Installer aus (${mode_flag:-Erstinstallation}, Port $APP_PORT) – das kann 5–15 Minuten dauern"
+  [ "$MODE" = "update" ] && up_args+=(--update)
+  msg_info "Führe Upstream-Installer aus (${up_args[*]}, Port $APP_PORT) – das kann 5–15 Minuten dauern"
   env INSTALL_DIR="$INSTALL_DIR" \
       WORKSPACE_DIR="$WORKSPACE_DIR" \
       PORT="$APP_PORT" \
       SERVICE_USER="$SERVICE_USER" \
       BOT_RELEASE="$BOT_RELEASE" \
-      bash "$installer" --yes $mode_flag
+      bash "$installer" "${up_args[@]}"
 }
 
 # ── Verifikation ────────────────────────────────────────────────────────────
@@ -165,20 +206,31 @@ main() {
     --help|-h)
       echo "Kleinanzeigen-Bot-UI – inneres Installationsskript (läuft nur im LXC)."
       echo "Aufruf erfolgt durch den Host-Einzeiler; Env: MODE, APP_PORT, INSTALL_DIR,"
-      echo "WORKSPACE_DIR, SERVICE_USER, BOT_RELEASE, UPSTREAM_INSTALLER_URL."
+      echo "WORKSPACE_DIR, SERVICE_USER, BOT_RELEASE, UPSTREAM_INSTALLER_URL,"
+      echo "UPSTREAM_INSTALLER_SHA256, KA_UI_SKIP_UPSTREAM_CHECKSUM (nur Tests)."
       exit 0
       ;;
+    "")
+      ;;
+    *)
+      msg_error "Unbekanntes Argument: $1 – dieses Skript nimmt keine Argumente ausser --help"
+      exit 1
+      ;;
   esac
+  validate_env
+
   msg_info "Stelle sicher, dass DNS funktioniert"
   for _ in 1 2 3; do
     getent hosts deb.debian.org >/dev/null 2>&1 && break
     sleep 2
   done
+  getent hosts deb.debian.org >/dev/null 2>&1 \
+    || { msg_error "Kein DNS im Container – Bridge/DHCP/Netz prüfen, bevor es weitergeht."; exit 1; }
 
   check_os
   ensure_network_tools || true
 
-  if [ "$MODE" = "update" ] && [ -f "$INSTALL_DIR/install.sh" ]; then
+  if [ "$MODE" = "update" ] && [ -f "$INSTALL_DIR/install.sh" ] && systemctl cat "$SERVICE_NAME" >/dev/null 2>&1; then
     # Update über die bereits installierte Kopie – die kennt den
     # bestehenden Zustand (Port, Workspace, Nutzer) und provisioniert
     # ggf. den VNC-Stack nach.
@@ -206,7 +258,8 @@ main() {
   echo "    Service      : systemctl status $SERVICE_NAME"
   echo "    VNC-Service  : systemctl status kleinanzeigen-bot-vnc"
   echo "    Logs         : journalctl -u $SERVICE_NAME -f"
-  echo "    Update       : neu vom Proxmox-Host per Einzeiler mit --update"
+  # shellcheck disable=SC2016 # Literal anzeigen, nicht expandieren
+  echo '    Update       : bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/KleinAnzeigenSellServer/main/install/kleinanzeigen-bot-ui.sh)" --update'
 }
 
 main "$@"
